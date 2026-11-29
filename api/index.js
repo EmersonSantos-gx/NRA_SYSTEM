@@ -9,6 +9,7 @@ const pacientesRoutes = require('../backend/src/routes/pacientesRoutes');
 const tarefasRoutes = require('../backend/src/routes/tarefasRoutes');
 const agendasRoutes = require('../backend/src/routes/agendasRoutes');
 const demandasRoutes = require('../backend/src/routes/demandasRoutes');
+const portalRoutes = require('../backend/src/routes/portalRoutes');
 
 const app = express();
 
@@ -41,6 +42,7 @@ app.use('/api/acompanhamentos', pacientesRoutes);
 app.use('/api/tarefas', tarefasRoutes);
 app.use('/api/agendas', agendasRoutes);
 app.use('/api/demandas', demandasRoutes);
+app.use('/api/portal', portalRoutes);
 
 // Middleware de tratamento de erros inesperados na função serverless
 app.use((err, req, res, next) => {

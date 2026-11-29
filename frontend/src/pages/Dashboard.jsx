@@ -1,453 +1,507 @@
 import { useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
 import {
-  formatarDataBR,
-  formatarAgendamentoResumo,
+  BarChart3,
+  CheckCircle2,
+  UserX,
+  CalendarClock,
+  Clock,
+  Filter,
+  RotateCcw,
+  AlertTriangle,
+  Stethoscope,
+  RefreshCw
+} from 'lucide-react';
+import {
   formatarPercentualBR,
   obterFaixaAbsenteismo,
-  exportarParaCSV
+  formatarAgendamentoResumo
 } from '../utils/formatters';
-import { formatarCNS } from '../utils/validarCNS';
-import { STATUS_CONFIG, ReincidenteBadge } from '../components/common/Badges';
-
-const NOMES_MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-
-function gerarUltimosMeses(qtd = 3) {
-  const hoje = new Date();
-  const lista = [];
-  for (let i = 0; i < qtd; i++) {
-    const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
-    const ano = d.getFullYear();
-    const mes = String(d.getMonth() + 1).padStart(2, '0');
-    lista.push({
-      valor: `${ano}-${mes}`,
-      curto: `${NOMES_MESES[d.getMonth()]}/${String(ano).slice(-2)}`,
-      label: `${NOMES_MESES[d.getMonth()]}/${ano}`
-    });
-  }
-  return [...lista, { valor: 'TODOS', curto: 'Geral', label: 'Acumulado Geral' }];
-}
+import { formatarCNS, formatarCPF } from '../utils/validarCNS';
+import { StatusBadge, PrioridadeBadge, ReincidenteBadge } from '../components/common/Badges';
 
 export default function Dashboard({
-  acompanhamentos,
+  acompanhamentos = [],
+  procedimentos = [],
   onIrParaFila,
   onVerDetalhes,
-  onReagendar,
-  onNotificar
+  onReagendar
 }) {
-  const mesesDisponiveis = useMemo(() => gerarUltimosMeses(3), []);
-  const [mesSelecionado, setMesSelecionado] = useState(mesesDisponiveis[0].valor);
+  const [procedimentoSelecionado, setProcedimentoSelecionado] = useState('TODOS');
 
-  const kpisFila = useMemo(
-    () => ({
-      NOVO: acompanhamentos.filter((a) => a.status === 'NOVO').length,
-      PENDENTE: acompanhamentos.filter((a) => a.status === 'PENDENTE').length,
-      MARCADO: acompanhamentos.filter((a) => a.status === 'MARCADO').length,
-      REALIZADO: acompanhamentos.filter((a) => a.status === 'REALIZADO').length,
-      FALTOU: acompanhamentos.filter((a) => a.status === 'FALTOU').length
-    }),
-    [acompanhamentos]
-  );
-
-  const registrosPeriodo = useMemo(() => {
-    return acompanhamentos.filter((a) => {
-      if (!a.data_agendamento) return false;
-      if (!['MARCADO', 'REALIZADO', 'FALTOU'].includes(a.status)) return false;
-      if (mesSelecionado === 'TODOS') return true;
-      return a.data_agendamento.startsWith(mesSelecionado);
+  // Lista única de procedimentos extraída do catálogo + acompanhamentos cadastrados
+  const opcoesProcedimentos = useMemo(() => {
+    const mapa = new Map();
+    procedimentos.forEach((p) => {
+      mapa.set(String(p.id), {
+        id: String(p.id),
+        nome: p.nome,
+        especialidade: p.especialidade || 'Geral'
+      });
     });
-  }, [acompanhamentos, mesSelecionado]);
-
-  const metricas = useMemo(() => {
-    const marcadosTotal = registrosPeriodo.length;
-    const realizados = registrosPeriodo.filter((r) => r.status === 'REALIZADO').length;
-    const faltas = registrosPeriodo.filter((r) => r.status === 'FALTOU').length;
-    const futuros = registrosPeriodo.filter((r) => r.status === 'MARCADO').length;
-    const desfechos = realizados + faltas;
-    const absenteismo = desfechos > 0 ? (faltas / desfechos) * 100 : 0;
-    return {
-      marcadosTotal,
-      realizados,
-      faltas,
-      futuros,
-      desfechos,
-      absenteismo,
-      faixa: obterFaixaAbsenteismo(absenteismo)
-    };
-  }, [registrosPeriodo]);
-
-  const evolucaoMensal = useMemo(() => {
-    const meses = mesesDisponiveis.filter((m) => m.valor !== 'TODOS').reverse();
-    return meses.map((m) => {
-      const lista = acompanhamentos.filter(
-        (a) =>
-          a.data_agendamento &&
-          a.data_agendamento.startsWith(m.valor) &&
-          ['MARCADO', 'REALIZADO', 'FALTOU'].includes(a.status)
-      );
-      const realizados = lista.filter((r) => r.status === 'REALIZADO').length;
-      const faltas = lista.filter((r) => r.status === 'FALTOU').length;
-      const futuros = lista.filter((r) => r.status === 'MARCADO').length;
-      const desfechos = realizados + faltas;
-      const pct = desfechos > 0 ? (faltas / desfechos) * 100 : 0;
-      return { ...m, total: lista.length, realizados, faltas, futuros, pct };
-    });
-  }, [acompanhamentos, mesesDisponiveis]);
-
-  const maxBarraMensal = Math.max(...evolucaoMensal.map((e) => e.total), 1);
-
-  const rankingProcedimentos = useMemo(() => {
-    const mapa = {};
-    registrosPeriodo.forEach((item) => {
-      const pid = item.procedimento_id;
-      if (!mapa[pid]) {
-        mapa[pid] = {
-          id: pid,
-          nome: item.procedimento_nome || 'Procedimento',
-          realizados: 0,
-          faltas: 0,
-          futuros: 0
-        };
+    acompanhamentos.forEach((a) => {
+      if (a.procedimento_id && !mapa.has(String(a.procedimento_id))) {
+        mapa.set(String(a.procedimento_id), {
+          id: String(a.procedimento_id),
+          nome: a.procedimento_nome || 'Procedimento',
+          especialidade: a.especialidade || 'Geral'
+        });
       }
-      if (item.status === 'REALIZADO') mapa[pid].realizados++;
-      else if (item.status === 'FALTOU') mapa[pid].faltas++;
-      else if (item.status === 'MARCADO') mapa[pid].futuros++;
+    });
+    return Array.from(mapa.values()).sort((a, b) => a.nome.localeCompare(b.nome));
+  }, [procedimentos, acompanhamentos]);
+
+  // Filtra os acompanhamentos pelo procedimento escolhido
+  const dadosFiltrados = useMemo(() => {
+    if (procedimentoSelecionado === 'TODOS') return acompanhamentos;
+    return acompanhamentos.filter(
+      (a) => String(a.procedimento_id) === String(procedimentoSelecionado)
+    );
+  }, [acompanhamentos, procedimentoSelecionado]);
+
+  const infoProcedimentoAtual = useMemo(() => {
+    if (procedimentoSelecionado === 'TODOS') return null;
+    return (
+      opcoesProcedimentos.find((p) => String(p.id) === String(procedimentoSelecionado)) || null
+    );
+  }, [opcoesProcedimentos, procedimentoSelecionado]);
+
+  // Cálculo dos indicadores clínicos e taxa de absenteísmo real
+  const stats = useMemo(() => {
+    const total = dadosFiltrados.length;
+    const novos = dadosFiltrados.filter((a) => a.status === 'NOVO').length;
+    const pendentes = dadosFiltrados.filter((a) => a.status === 'PENDENTE').length;
+    const marcados = dadosFiltrados.filter((a) => a.status === 'MARCADO').length;
+    const realizados = dadosFiltrados.filter((a) => a.status === 'REALIZADO').length;
+    const faltaram = dadosFiltrados.filter((a) => a.status === 'FALTOU').length;
+
+    const concluidosAvaliados = realizados + faltaram;
+    const taxaAbsenteismo =
+      concluidosAvaliados > 0 ? (faltaram / concluidosAvaliados) * 100 : 0;
+    const taxaComparecimento =
+      concluidosAvaliados > 0 ? (realizados / concluidosAvaliados) * 100 : 0;
+
+    return {
+      total,
+      novos,
+      pendentes,
+      marcados,
+      realizados,
+      faltaram,
+      concluidosAvaliados,
+      taxaAbsenteismo,
+      taxaComparecimento
+    };
+  }, [dadosFiltrados]);
+
+  // Estatística agrupada por procedimento (mostra o comparativo completo ou o selecionado)
+  const resumoPorProcedimento = useMemo(() => {
+    const grupos = new Map();
+
+    dadosFiltrados.forEach((item) => {
+      const chave = String(item.procedimento_id || item.procedimento_nome || 'SEM_PROC');
+      if (!grupos.has(chave)) {
+        grupos.set(chave, {
+          id: chave,
+          nome: item.procedimento_nome || 'Procedimento não especificado',
+          especialidade: item.especialidade || 'Geral',
+          total: 0,
+          novos: 0,
+          pendentes: 0,
+          marcados: 0,
+          realizados: 0,
+          faltaram: 0
+        });
+      }
+      const g = grupos.get(chave);
+      g.total += 1;
+      if (item.status === 'NOVO') g.novos += 1;
+      if (item.status === 'PENDENTE') g.pendentes += 1;
+      if (item.status === 'MARCADO') g.marcados += 1;
+      if (item.status === 'REALIZADO') g.realizados += 1;
+      if (item.status === 'FALTOU') g.faltaram += 1;
     });
 
-    return Object.values(mapa)
-      .map((entry) => {
-        const desfechos = entry.realizados + entry.faltas;
-        const pct = desfechos > 0 ? (entry.faltas / desfechos) * 100 : 0;
-        return { ...entry, desfechos, percentual: pct, faixa: obterFaixaAbsenteismo(pct) };
+    return Array.from(grupos.values())
+      .map((g) => {
+        const avaliados = g.realizados + g.faltaram;
+        const taxaAbs = avaliados > 0 ? (g.faltaram / avaliados) * 100 : 0;
+        return { ...g, avaliados, taxaAbs };
       })
-      .sort((a, b) => b.percentual - a.percentual || b.faltas - a.faltas);
-  }, [registrosPeriodo]);
+      .sort((a, b) => b.total - a.total);
+  }, [dadosFiltrados]);
 
-  const faltososPeriodo = useMemo(
-    () => registrosPeriodo.filter((r) => r.status === 'FALTOU'),
-    [registrosPeriodo]
+  // Lista de pacientes faltosos no recorte atual para ação rápida de reagendamento
+  const pacientesFaltosos = useMemo(
+    () =>
+      dadosFiltrados
+        .filter((a) => a.status === 'FALTOU')
+        .sort((a, b) => (b.total_faltas || 1) - (a.total_faltas || 1)),
+    [dadosFiltrados]
   );
 
-  const labelPeriodoAtual =
-    mesesDisponiveis.find((m) => m.valor === mesSelecionado)?.label || 'Período';
-
-  function handleExportarCSV() {
-    const cabecalhos = [
-      'Paciente',
-      'CNS',
-      'Procedimento',
-      'Status',
-      'Data Agendamento',
-      'Horário',
-      'Local',
-      'Motivo da Falta',
-      'Total Faltas'
-    ];
-    const linhas = registrosPeriodo.map((item) => [
-      item.nome_paciente,
-      formatarCNS(item.cns),
-      item.procedimento_nome || '',
-      STATUS_CONFIG[item.status]?.label || item.status,
-      formatarDataBR(item.data_agendamento),
-      item.hora_agendamento || '',
-      item.local_agendamento || '',
-      item.motivo_falta || '',
-      item.total_faltas || 0
-    ]);
-    exportarParaCSV(`regulasus_absenteismo_${mesSelecionado}.csv`, cabecalhos, linhas);
-    onNotificar(`Relatório CSV (${labelPeriodoAtual}) exportado.`);
-  }
+  const faixaAbsenteismo = obterFaixaAbsenteismo(stats.taxaAbsenteismo);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-white tracking-tight">Dashboard de Absenteísmo</h2>
-          <p className="text-sm text-slate-400 mt-0.5">
-            Fórmula: <strong className="text-slate-200">Faltosos ÷ (Realizados + Faltosos)</strong> •{' '}
-            {labelPeriodoAtual}
+      {/* Barra Superior com Filtro por Procedimento */}
+      <div className="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xl">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Stethoscope className="w-5 h-5 text-[#1D9E75]" />
+            <h2 className="text-base sm:text-lg font-bold text-white">
+              {infoProcedimentoAtual
+                ? `Indicadores: ${infoProcedimentoAtual.nome}`
+                : 'Panorama Geral de Todos os Procedimentos'}
+            </h2>
+          </div>
+          <p className="text-xs text-slate-400">
+            {infoProcedimentoAtual
+              ? `Especialidade: ${infoProcedimentoAtual.especialidade} • Exibindo ${stats.total} registro(s) vinculados`
+              : `Selecione um procedimento ao lado para filtrar todos os indicadores e taxas de absenteísmo`}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1">
-            {mesesDisponiveis.map((m) => (
-              <button
-                key={m.valor}
-                onClick={() => setMesSelecionado(m.valor)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  mesSelecionado === m.valor
-                    ? 'bg-gradient-to-r from-[#085041] to-[#1D9E75] text-white shadow'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {m.curto}
-              </button>
-            ))}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="relative min-w-[260px] sm:min-w-[320px]">
+            <Filter className="w-4 h-4 text-[#1D9E75] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <select
+              value={procedimentoSelecionado}
+              onChange={(e) => setProcedimentoSelecionado(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-[#1D9E75]/60 text-xs sm:text-sm font-medium text-white focus:outline-none focus:border-[#1D9E75] cursor-pointer"
+            >
+              <option value="TODOS">
+                Todos os Procedimentos ({acompanhamentos.length})
+              </option>
+              {opcoesProcedimentos.map((proc) => {
+                const qtd = acompanhamentos.filter(
+                  (a) => String(a.procedimento_id) === String(proc.id)
+                ).length;
+                return (
+                  <option key={proc.id} value={proc.id}>
+                    {proc.nome} ({qtd})
+                  </option>
+                );
+              })}
+            </select>
           </div>
 
-          <button
-            onClick={handleExportarCSV}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-[#1D9E75]" />
-            Exportar CSV
-          </button>
+          {procedimentoSelecionado !== 'TODOS' && (
+            <button
+              type="button"
+              onClick={() => setProcedimentoSelecionado('TODOS')}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#f0cc82]" />
+              Limpar Filtro
+            </button>
+          )}
         </div>
       </div>
 
-      {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-lg">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            Marcados no Período
+      {/* Cards de KPIs Principais */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <button
+          type="button"
+          onClick={() => onIrParaFila && onIrParaFila('TODOS')}
+          className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 text-left transition-all cursor-pointer shadow-lg"
+        >
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-medium">Total na Fila</span>
+            <BarChart3 className="w-4 h-4 text-[#1D9E75]" />
+          </div>
+          <p className="text-2xl sm:text-3xl font-extrabold text-white mt-2">{stats.total}</p>
+          <p className="text-[11px] text-slate-400 mt-1">
+            {stats.novos} novo(s) • {stats.pendentes} pendência(s)
           </p>
-          <p className="text-3xl font-extrabold text-white mt-2">{metricas.marcadosTotal}</p>
-          <p className="text-xs text-slate-400 mt-1.5">
-            {metricas.futuros} futuro(s) • {metricas.desfechos} concluído(s)
-          </p>
-        </div>
+        </button>
 
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-lg">
-          <p className="text-xs font-semibold text-teal-300 uppercase tracking-wider">
-            Realizados (Compareceram)
-          </p>
-          <p className="text-3xl font-extrabold text-teal-200 mt-2">{metricas.realizados}</p>
-          <p className="text-xs text-slate-400 mt-1.5">Atendimentos efetivados</p>
-        </div>
+        <button
+          type="button"
+          onClick={() => onIrParaFila && onIrParaFila('MARCADO')}
+          className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-sky-500/40 text-left transition-all cursor-pointer shadow-lg"
+        >
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-medium">Agendados (Marcados)</span>
+            <CalendarClock className="w-4 h-4 text-sky-400" />
+          </div>
+          <p className="text-2xl sm:text-3xl font-extrabold text-sky-300 mt-2">{stats.marcados}</p>
+          <p className="text-[11px] text-slate-400 mt-1">Aguardando data do atendimento</p>
+        </button>
 
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-lg">
-          <p className="text-xs font-semibold text-rose-300 uppercase tracking-wider">
-            Faltas no Período
+        <button
+          type="button"
+          onClick={() => onIrParaFila && onIrParaFila('REALIZADO')}
+          className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-emerald-500/40 text-left transition-all cursor-pointer shadow-lg"
+        >
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-medium">Realizados</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+          </div>
+          <p className="text-2xl sm:text-3xl font-extrabold text-emerald-300 mt-2">
+            {stats.realizados}
           </p>
-          <p className="text-3xl font-extrabold text-rose-300 mt-2">{metricas.faltas}</p>
-          <p className="text-xs text-slate-400 mt-1.5">Pacientes faltosos</p>
-        </div>
+          <p className="text-[11px] text-emerald-400/90 mt-1">
+            Comparecimento: {formatarPercentualBR(stats.taxaComparecimento)}
+          </p>
+        </button>
 
-        <div className={`rounded-2xl p-5 shadow-lg border ${metricas.faixa.bg} ${metricas.faixa.borda}`}>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
-              Absenteísmo
-            </p>
+        <button
+          type="button"
+          onClick={() => onIrParaFila && onIrParaFila('FALTOU')}
+          className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-rose-500/40 text-left transition-all cursor-pointer shadow-lg"
+        >
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-medium">Faltosos</span>
+            <UserX className="w-4 h-4 text-rose-400" />
+          </div>
+          <p className="text-2xl sm:text-3xl font-extrabold text-rose-300 mt-2">{stats.faltaram}</p>
+          <p className="text-[11px] text-slate-400 mt-1">
+            De {stats.concluidosAvaliados} atendimento(s) concluído(s)
+          </p>
+        </button>
+
+        <div
+          className={`p-4 rounded-2xl border ${faixaAbsenteismo.bg} ${faixaAbsenteismo.borda} shadow-lg`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-200">Absenteísmo Real</span>
             <span
-              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${metricas.faixa.bg} ${metricas.faixa.text} ${metricas.faixa.borda}`}
+              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${faixaAbsenteismo.bg} ${faixaAbsenteismo.text} ${faixaAbsenteismo.borda}`}
             >
-              {metricas.faixa.label}
+              {faixaAbsenteismo.label}
             </span>
           </div>
-          <p className={`text-3xl font-extrabold mt-2 ${metricas.faixa.text}`}>
-            {formatarPercentualBR(metricas.absenteismo)}
+          <p className={`text-2xl sm:text-3xl font-extrabold mt-2 ${faixaAbsenteismo.text}`}>
+            {formatarPercentualBR(stats.taxaAbsenteismo)}
           </p>
-          <div className="w-full h-2 rounded-full bg-slate-950/70 mt-3 overflow-hidden">
+          <div className="w-full h-1.5 rounded-full bg-slate-950/80 mt-2 overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all duration-500 ${metricas.faixa.barra}`}
-              style={{ width: `${Math.min(metricas.absenteismo, 100)}%` }}
+              className={`h-full rounded-full ${faixaAbsenteismo.barra}`}
+              style={{ width: `${Math.min(stats.taxaAbsenteismo, 100)}%` }}
             />
           </div>
         </div>
       </div>
 
-      {/* Resumo da Fila */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        {[
-          { key: 'NOVO', label: 'Novos na Fila', val: kpisFila.NOVO, cor: 'text-sky-300' },
-          { key: 'PENDENTE', label: 'Pendentes', val: kpisFila.PENDENTE, cor: 'text-[#f0cc82]' },
-          { key: 'MARCADO', label: 'Marcados', val: kpisFila.MARCADO, cor: 'text-emerald-300' },
-          { key: 'REALIZADO', label: 'Realizados', val: kpisFila.REALIZADO, cor: 'text-teal-200' },
-          { key: 'FALTOU', label: 'Faltosos', val: kpisFila.FALTOU, cor: 'text-rose-300' }
-        ].map((item) => (
-          <button
-            key={item.key}
-            onClick={() => onIrParaFila(item.key)}
-            className="bg-slate-900/60 hover:bg-slate-900 border border-slate-800 rounded-xl p-3 text-left transition-all cursor-pointer"
-          >
-            <p className="text-[11px] text-slate-400">{item.label}</p>
-            <p className={`text-xl font-bold mt-0.5 ${item.cor}`}>{item.val}</p>
-          </button>
-        ))}
-      </div>
-
-      {/* Gráficos */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-6 bg-slate-900/75 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div>
-              <h3 className="text-sm font-bold text-white">Evolução Mensal</h3>
-              <p className="text-xs text-slate-400">Clique em uma coluna para filtrar o mês</p>
-            </div>
-            <div className="flex items-center gap-3 text-[11px] text-slate-400">
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-sm bg-teal-400" /> Realiz.
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-sm bg-rose-400" /> Faltas
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/60" /> Futuros
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-4 items-end h-52 pt-4">
-            {evolucaoMensal.map((m) => {
-              const ativo = mesSelecionado === m.valor;
-              const altReal = (m.realizados / maxBarraMensal) * 100;
-              const altFalta = (m.faltas / maxBarraMensal) * 100;
-              const altFut = (m.futuros / maxBarraMensal) * 100;
-              return (
-                <button
-                  key={m.valor}
-                  onClick={() => setMesSelecionado(m.valor)}
-                  className={`flex flex-col items-center h-full justify-end p-2 rounded-xl border transition-all cursor-pointer ${
-                    ativo
-                      ? 'bg-slate-800/70 border-[#1D9E75]/60'
-                      : 'bg-slate-950/40 border-transparent hover:border-slate-800'
-                  }`}
-                >
-                  <span className="text-[11px] font-bold text-slate-200 mb-2">
-                    {formatarPercentualBR(m.pct)}
-                  </span>
-                  <div className="w-12 sm:w-14 flex-1 flex flex-col justify-end gap-0.5">
-                    {m.futuros > 0 && (
-                      <div
-                        style={{ height: `${Math.max(altFut, 10)}%` }}
-                        className="w-full bg-emerald-500/60 rounded-t-md"
-                      />
-                    )}
-                    {m.faltas > 0 && (
-                      <div
-                        style={{ height: `${Math.max(altFalta, 10)}%` }}
-                        className="w-full bg-rose-400 rounded-sm"
-                      />
-                    )}
-                    {m.realizados > 0 && (
-                      <div
-                        style={{ height: `${Math.max(altReal, 10)}%` }}
-                        className="w-full bg-teal-400 rounded-b-md"
-                      />
-                    )}
-                  </div>
-                  <span className="text-xs font-semibold text-white mt-2">{m.curto}</span>
-                  <span className="text-[10px] text-slate-400">{m.total} marc.</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="lg:col-span-6 bg-slate-900/75 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col">
-          <div className="mb-3.5">
-            <h3 className="text-sm font-bold text-white">Absenteísmo por Procedimento</h3>
-            <p className="text-xs text-slate-400">{labelPeriodoAtual}</p>
-          </div>
-          {rankingProcedimentos.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center text-xs text-slate-500 py-8 border border-dashed border-slate-800 rounded-xl">
-              Sem agendamentos no período.
-            </div>
-          ) : (
-            <div className="space-y-2.5 overflow-y-auto max-h-60 pr-1">
-              {rankingProcedimentos.map((proc) => (
-                <div
-                  key={proc.id}
-                  className="p-2.5 rounded-xl bg-slate-950/75 border border-slate-800/90 space-y-1.5"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-white truncate">{proc.nome}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {proc.realizados} real. •{' '}
-                        <span className={proc.faltas > 0 ? 'text-rose-300 font-medium' : ''}>
-                          {proc.faltas} falta(s)
-                        </span>
-                        {proc.futuros > 0 ? ` • ${proc.futuros} fut.` : ''}
-                      </p>
-                    </div>
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${proc.faixa.bg} ${proc.faixa.text} ${proc.faixa.borda}`}
-                    >
-                      {formatarPercentualBR(proc.percentual)}
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${proc.faixa.barra}`}
-                      style={{ width: `${Math.min(proc.percentual, 100)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Pacientes Faltosos */}
-      <div className="bg-slate-900/75 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-        <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-2">
+      {/* Tabela Analítica por Procedimento */}
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+        <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-bold text-white">Pacientes Faltosos ({labelPeriodoAtual})</h3>
-            <p className="text-xs text-slate-400">Clique no paciente para ver detalhes ou reagendar</p>
+            <h3 className="text-sm sm:text-base font-bold text-white">
+              Desempenho Estatístico por Procedimento
+            </h3>
+            <p className="text-xs text-slate-400">
+              Clique em um procedimento na tabela para filtrar todo o painel por ele
+            </p>
           </div>
-          <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/35">
-            {faltososPeriodo.length} registro(s)
+          <span className="text-xs text-slate-400">
+            {resumoPorProcedimento.length} procedimento(s) com movimentação
           </span>
         </div>
 
-        {faltososPeriodo.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-500">
-            Nenhuma falta registrada neste período.
+        {resumoPorProcedimento.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">
+            Nenhum atendimento registrado para este filtro.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
-                  <th className="py-3 px-4 font-semibold">Paciente</th>
-                  <th className="py-3 px-4 font-semibold">Procedimento</th>
-                  <th className="py-3 px-4 font-semibold">Data Perdida</th>
-                  <th className="py-3 px-4 font-semibold">Motivo</th>
-                  <th className="py-3 px-4 font-semibold text-right">Ação</th>
+                  <th className="py-3 px-4 font-semibold">Procedimento / Especialidade</th>
+                  <th className="py-3 px-3 font-semibold text-center">Total</th>
+                  <th className="py-3 px-3 font-semibold text-center">Novos / Pend.</th>
+                  <th className="py-3 px-3 font-semibold text-center">Marcados</th>
+                  <th className="py-3 px-3 font-semibold text-center">Realizados</th>
+                  <th className="py-3 px-3 font-semibold text-center">Faltas</th>
+                  <th className="py-3 px-4 font-semibold text-right">Taxa Absenteísmo</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70 text-sm">
-                {faltososPeriodo.map((item) => (
-                  <tr
-                    key={item.id}
-                    onClick={() => onVerDetalhes(item.id)}
-                    className="hover:bg-slate-800/50 transition-colors cursor-pointer"
-                  >
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-white text-xs sm:text-sm">
-                          {item.nome_paciente}
-                        </span>
-                        <ReincidenteBadge totalFaltas={item.total_faltas} />
-                      </div>
-                      <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                        CNS: {formatarCNS(item.cns)}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-slate-200">{item.procedimento_nome}</td>
-                    <td className="py-3.5 px-4 text-xs text-slate-300">
-                      {formatarAgendamentoResumo(item.data_agendamento, item.hora_agendamento)}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-rose-200 max-w-xs">
-                      {item.motivo_falta || 'Não informado'}
-                    </td>
-                    <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => onReagendar(item.id)}
-                        className="px-3 py-1.5 rounded-lg bg-[#085041] hover:bg-[#1D9E75] text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Reagendar
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-slate-800/70 text-xs sm:text-sm">
+                {resumoPorProcedimento.map((item) => {
+                  const faixa = obterFaixaAbsenteismo(item.taxaAbs);
+                  const selecionado = String(procedimentoSelecionado) === String(item.id);
+                  return (
+                    <tr
+                      key={item.id}
+                      onClick={() =>
+                        setProcedimentoSelecionado(selecionado ? 'TODOS' : String(item.id))
+                      }
+                      className={`transition-colors cursor-pointer ${
+                        selecionado
+                          ? 'bg-[#085041]/25 hover:bg-[#085041]/35'
+                          : 'hover:bg-slate-800/45'
+                      }`}
+                    >
+                      <td className="py-3.5 px-4">
+                        <p className="font-semibold text-white">{item.nome}</p>
+                        <p className="text-[11px] text-slate-400">{item.especialidade}</p>
+                      </td>
+                      <td className="py-3.5 px-3 text-center font-bold text-white">
+                        {item.total}
+                      </td>
+                      <td className="py-3.5 px-3 text-center text-slate-300">
+                        {item.novos + item.pendentes}
+                      </td>
+                      <td className="py-3.5 px-3 text-center font-semibold text-sky-300">
+                        {item.marcados}
+                      </td>
+                      <td className="py-3.5 px-3 text-center font-semibold text-emerald-300">
+                        {item.realizados}
+                      </td>
+                      <td className="py-3.5 px-3 text-center font-semibold text-rose-300">
+                        {item.faltaram}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="inline-flex items-center gap-2 justify-end">
+                          <div className="w-16 h-1.5 rounded-full bg-slate-950 overflow-hidden hidden sm:block">
+                            <div
+                              className={`h-full rounded-full ${faixa.barra}`}
+                              style={{ width: `${Math.min(item.taxaAbs, 100)}%` }}
+                            />
+                          </div>
+                          <span
+                            className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${faixa.bg} ${faixa.text} ${faixa.borda}`}
+                          >
+                            {formatarPercentualBR(item.taxaAbs)}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
+      </div>
+
+      {/* Painel Inferior: Distribuição por Status + Faltosos para Reagendamento */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Distribuição por Etapa */}
+        <div className="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-[#C8963C]" />
+            <h3 className="text-sm font-bold text-white">Distribuição por Etapa da Fila</h3>
+          </div>
+
+          <div className="space-y-3">
+            {[
+              { label: 'Novos (Triagem)', valor: stats.novos, cor: 'bg-slate-400', st: 'NOVO' },
+              {
+                label: 'Com Pendência',
+                valor: stats.pendentes,
+                cor: 'bg-[#C8963C]',
+                st: 'PENDENTE'
+              },
+              { label: 'Marcados', valor: stats.marcados, cor: 'bg-sky-400', st: 'MARCADO' },
+              {
+                label: 'Realizados',
+                valor: stats.realizados,
+                cor: 'bg-emerald-400',
+                st: 'REALIZADO'
+              },
+              { label: 'Faltaram', valor: stats.faltaram, cor: 'bg-rose-400', st: 'FALTOU' }
+            ].map((etapa) => {
+              const pct = stats.total > 0 ? (etapa.valor / stats.total) * 100 : 0;
+              return (
+                <div
+                  key={etapa.st}
+                  onClick={() => onIrParaFila && onIrParaFila(etapa.st)}
+                  className="space-y-1 cursor-pointer group"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-300 group-hover:text-white">{etapa.label}</span>
+                    <span className="font-semibold text-white">
+                      {etapa.valor} ({formatarPercentualBR(pct)})
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-950 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${etapa.cor}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Alerta de Absenteísmo / Pacientes Faltosos */}
+        <div className="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-400" />
+              <h3 className="text-sm font-bold text-white">
+                Pacientes com Falta Registrada ({pacientesFaltosos.length})
+              </h3>
+            </div>
+            {pacientesFaltosos.length > 0 && onIrParaFila && (
+              <button
+                type="button"
+                onClick={() => onIrParaFila('FALTOU')}
+                className="text-xs font-semibold text-rose-300 hover:text-rose-200 cursor-pointer"
+              >
+                Ver todos →
+              </button>
+            )}
+          </div>
+
+          {pacientesFaltosos.length === 0 ? (
+            <div className="p-8 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-center text-xs text-slate-500">
+              Nenhuma falta pendente de reagendamento para o filtro selecionado.
+            </div>
+          ) : (
+            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              {pacientesFaltosos.map((pac) => (
+                <div
+                  key={pac.id}
+                  onClick={() => onVerDetalhes && onVerDetalhes(pac.id)}
+                  className="p-3 rounded-xl bg-slate-950/80 hover:bg-slate-800/70 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs sm:text-sm font-bold text-white truncate">
+                        {pac.nome_paciente}
+                      </span>
+                      <PrioridadeBadge prioridade={pac.prioridade} />
+                      <ReincidenteBadge totalFaltas={pac.total_faltas} />
+                    </div>
+                    <p className="text-[11px] text-slate-400 truncate">
+                      {pac.procedimento_nome} •{' '}
+                      {pac.cns ? `CNS ${formatarCNS(pac.cns)}` : `CPF ${formatarCPF(pac.cpf)}`}
+                    </p>
+                    {pac.motivo_falta && (
+                      <p className="text-[11px] text-rose-300/90 truncate">
+                        Motivo: {pac.motivo_falta}
+                      </p>
+                    )}
+                    {pac.data_agendamento && (
+                      <p className="text-[10px] text-slate-500">
+                        Última data: {formatarAgendamentoResumo(pac.data_agendamento, pac.hora_agendamento)}
+                      </p>
+                    )}
+                  </div>
+
+                  {onReagendar && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onReagendar(pac.id);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#085041] hover:bg-[#1D9E75] text-white text-xs font-semibold shrink-0 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Reagendar
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

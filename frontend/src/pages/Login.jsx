@@ -1,11 +1,16 @@
 import { useState } from 'react';
 import { Shield, Lock } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
-import { API_BASE_URL } from '../services/api';
+
+function obterApiBaseUrl() {
+  if (typeof window === 'undefined') return '/api';
+  const host = window.location.hostname;
+  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') {
+    return 'http://localhost:3001/api';
+  }
+  return '/api';
+}
 
 export default function Login({ onLogin }) {
-  const auth = useAuth();
-
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
@@ -16,12 +21,10 @@ export default function Login({ onLogin }) {
     setErro('');
     setCarregando(true);
     try {
-      if (auth?.login) {
-        await auth.login(email, senha);
-      } else if (onLogin) {
+      if (onLogin) {
         await onLogin(email, senha);
       } else {
-        const resp = await fetch(`${API_BASE_URL}/auth/login`, {
+        const resp = await fetch(`${obterApiBaseUrl()}/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, senha })

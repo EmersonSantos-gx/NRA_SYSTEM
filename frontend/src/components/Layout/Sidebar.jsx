@@ -8,6 +8,7 @@ import {
   GitPullRequestArrow,
   Stethoscope,
   Users,
+  UserCircle2,
   LogOut,
   X
 } from 'lucide-react';
@@ -25,8 +26,12 @@ export default function Sidebar({
   const isSolicitante = usuario?.perfil === 'SOLICITANTE';
 
   const itens = isSolicitante
-    ? [{ id: 'demandas', label: 'Fluxo de Demandas', Icon: GitPullRequestArrow, badge: badgeDemandas }]
+    ? [
+        { id: 'perfil', label: 'Portal do Colaborador', Icon: UserCircle2 },
+        { id: 'demandas', label: 'Fluxo de Demandas', Icon: GitPullRequestArrow, badge: badgeDemandas }
+      ]
     : [
+        { id: 'perfil', label: 'Portal do Colaborador', Icon: UserCircle2 },
         { id: 'dashboard', label: 'Dashboard', Icon: BarChart3 },
         { id: 'fila', label: 'Fila de Pacientes', Icon: Activity },
         { id: 'agenda', label: 'Agenda', Icon: CalendarDays },
@@ -118,12 +123,20 @@ export default function Sidebar({
 
         <div className="p-4 border-t border-slate-800">
           <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-2">
-            <div className="min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setAbaAtiva('perfil');
+                setMenuMobileAberto(false);
+              }}
+              title="Abrir Meu Perfil / Portal do Colaborador"
+              className="min-w-0 text-left hover:opacity-85 cursor-pointer"
+            >
               <p className="text-xs font-semibold text-white truncate">{usuario?.nome}</p>
               <p className="text-[10px] text-[#f0cc82] uppercase tracking-wider font-semibold">
                 {labelPerfil}
               </p>
-            </div>
+            </button>
             <button
               onClick={onLogout}
               title="Sair"

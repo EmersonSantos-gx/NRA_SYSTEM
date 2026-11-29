@@ -1,6 +1,10 @@
 import { Menu } from 'lucide-react';
 
 const TITULOS = {
+  perfil: {
+    titulo: 'Portal do Colaborador',
+    sub: 'Núcleo de Regulação Assistencial - Pam Salgadinho Sede'
+  },
   dashboard: {
     titulo: 'Dashboard de Absenteísmo',
     sub: 'Indicadores de agendamentos, comparecimentos, faltas e absenteísmo real'
