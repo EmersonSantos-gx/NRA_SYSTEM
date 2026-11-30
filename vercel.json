@@ -1,4 +1,11 @@
 {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
+"buildCommand": "cd frontend && npm install --legacy-peer-deps && npx vite build",
+"outputDirectory": "frontend/dist",
+"installCommand": "npm install --legacy-peer-deps",
+"rewrites": [
+{
+"source": "/((?!api/).*)",
+"destination": "/index.html"
+}
+]
+}
