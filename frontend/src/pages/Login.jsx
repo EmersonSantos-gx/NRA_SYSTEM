@@ -63,7 +63,7 @@ export default function Login({ onLogin }) {
               Núcleo de Regulação Assistencial - NRA
             </h1>
             <p className="text-xs text-slate-400">
-              Sistema de Acompanhamento e Fluxos
+              Sistema de Acompanhamento e Fluxos Internos.
             </p>
           </div>
         </div>
